@@ -1134,6 +1134,7 @@ body{padding-top:26px}
 
   /* ===== recording ===== */
   function resetPreview() {
+    if (srPass) { try { srPass.stop(); } catch (e) {} }
     if (state.previewUrl) { try { URL.revokeObjectURL(state.previewUrl); } catch (e) {} }
     state.previewUrl = ''; state.blob = null; state.sec = 0; state.mime = ''; state.tag = '';
     state.upload = false; state.uploadName = '';
@@ -1408,6 +1409,7 @@ body{padding-top:26px}
     try { localStorage.setItem('ks.name', name); } catch (e) {}
     if (!ready) { say('Backend இணைக்கப்படவில்லை. Apps Script link வைத்த பிறகு பதிவிடலாம்.', true); return; }
     if (previewAudio) previewAudio.pause();
+    if (srPass) { try { srPass.stop(); } catch (e) {} }   /* பதிவிடும்போது mic திறந்தே இருக்கக் கூடாது */
     renderSending();
     var token = newToken();
     blobToBase64(state.blob).then(function (b64) {
