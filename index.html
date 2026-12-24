@@ -764,8 +764,8 @@ body{padding-top:26px}
     srDiag('');
   }
 
-  /* preview-ல mic சுதந்திரமா இருக்கும் - குறிப்பை குரலில் சொல்லி நிரப்ப ஒரு தனி pass (🎤 button) */
-  function startCapPass(auto) {
+  /* குறிப்பு mic (🎤 button) - பயனர் தட்டினா மட்டும் திறக்கும். தானா ஒருபோதும் திறக்காது. */
+  function startCapPass() {
     var btn = $('capMic');
     if (srPass) { try { srPass.stop(); } catch (e) {} return; }   /* ஓடிக்கொண்டிருக்கும்போது தட்டினா நிறுத்தும் */
     if (!SR) {
@@ -800,11 +800,9 @@ body{padding-top:26px}
     rec.onend = finish;
     srPass = rec;
     if (btn) btn.classList.add('on');
-    srDiag(auto
-      ? 'குறிப்பு வரல - அதே வரியை இப்போ ஒரு தடவை சொல்லுங்க (6 வினாடி). வேண்டாம்னா 🎤-ஐ தட்டுங்க.'
-      : 'சொல்லுங்க - கேட்கிறது…');
+    srDiag('சொல்லுங்க - கேட்கிறது…');
     try { rec.start(); } catch (e) { srErr = 'start-failed'; finish(); }
-    setTimeout(function () { if (srPass === rec) { try { rec.stop(); } catch (e) {} } }, auto ? 6000 : 12000);
+    setTimeout(function () { if (srPass === rec) { try { rec.stop(); } catch (e) {} } }, 12000);
   }
 
   /* சோதனைக்கு மட்டும்: குரல் அறிதல் இல்லாத இடத்துல இருந்து பாதையை சோதிக்க */
@@ -817,7 +815,9 @@ body{padding-top:26px}
     return { caption: srCaption(), cap: c ? c.value : '', auto: c ? c.classList.contains('autocap') : false,
              diag: d ? (d.hidden ? '' : d.textContent) : '' };
   };
-  window.__ksCapPass = function (auto) { startCapPass(!!auto); return true; };
+  window.__ksState = function () {
+    return { mode: state.mode, srOn: srOn, srPass: !!srPass, starts: srStarts, results: srResults, ends: srEnds };
+  };
   window.__ksSRDiag = function () {
     var c = $('fCap');
     return { sr: !!SR, err: srErr, got: srGotAny, final: srFinal, interim: srInterim,
@@ -1070,12 +1070,6 @@ body{padding-top:26px}
     if (cm) cm.onclick = startCapPass;
     prefillCaption(false);
     capStatus();
-    /* recording-ல குறிப்பு வரலனா, mic சுதந்திரமா இருக்கற இங்கே ஒரு தடவை தானா கேட்கும் (file upload-க்கு வேண்டாம்) */
-    if (!state.upload && !capDirty && !srCaption() && SR) {
-      setTimeout(function () {
-        if (state.mode === 'preview' && !capDirty && !srCaption() && !srPass) startCapPass(true);
-      }, 900);
-    }
     $('againBtn').onclick = function () {
       try { audio.pause(); } catch (e) {}
       releaseMic();                     // மீண்டும் பதிவு - mic முழுசா விடணும்
