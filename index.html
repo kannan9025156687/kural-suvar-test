@@ -619,6 +619,7 @@ body{padding-top:26px}
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   var srRec = null, srFinal = '', srInterim = '', srOn = false;
   var srErr = '', srGotAny = false, srTries = 0, srPass = null, capDirty = false, srGraceTimer = 0;
+  var srStarts = 0, srResults = 0, srEnds = 0;   /* சோதனைக்கான எண்ணிக்கை */
 
   function srRaw() {
     return ((srFinal || '') + ' ' + (srInterim || '')).replace(/\s+/g, ' ').trim();
@@ -665,11 +666,13 @@ body{padding-top:26px}
     if (!capEl) return;
     if (capEl.value) { srDiag(''); return; }
     srDiag((srWhy() || 'குரல் அறிதல் எதுவும் எடுக்கல') +
-      ' - குறிப்பை இங்கே டைப் செய்யலாம், இல்லை 🎤-ஐ தட்டி சொல்லலாம்.', true);
+      ' - குறிப்பை இங்கே டைப் செய்யலாம், இல்லை 🎤-ஐ தட்டி சொல்லலாம். [' +
+      srStarts + ' start · ' + srResults + ' result · ' + srEnds + ' end · ' + (srErr || 'no err') + ']', true);
   }
 
   /* ஒரு recognition result-ஐ caption-ஆக மாற்று */
   function srApply(ev) {
+    srResults++;
     var fin = '', itr = '';
     for (var i = ev.resultIndex; i < ev.results.length; i++) {
       var r = ev.results[i];
@@ -689,11 +692,13 @@ body{padding-top:26px}
 
   function startSR() {
     srFinal = ''; srInterim = ''; srErr = ''; srGotAny = false; srTries = 0;
+    srStarts = 0; srResults = 0; srEnds = 0;
     if (!SR) { srLine('குரல் எழுத்து இந்த browser-ல இல்ல - குறிப்பை டைப் செய்யுங்க'); return; }
     try {
       srRec = new SR();
       srRec.lang = 'ta-IN';
-      srRec.continuous = true;
+      /* Android Chrome-ல continuous mode வேலை செய்யாது (Chromium issue 41297427) - ஒரு பேச்சு முடிஞ்சா நின்னு, தானா மறுபடி திறக்கிறோம் */
+      srRec.continuous = false;
       srRec.interimResults = true;
       srRec.maxAlternatives = 1;
       srRec.onresult = srApply;
@@ -704,15 +709,21 @@ body{padding-top:26px}
         }
       };
       srRec.onend = function () {
+        srEnds++;
         /* Chrome சில வினாடி அமைதிக்குப் பிறகு தானா நிற்கும் - recording ஓடிக்கொண்டே இருந்தா மீண்டும் திற */
-        if (srOn && state.mode === 'recording' && !srBlocked() && srTries < 30) {
+        if (srOn && state.mode === 'recording' && !srBlocked() && srTries < 40) {
           srTries++;
-          try { srRec.start(); return; } catch (e) {}
+          setTimeout(function () {
+            if (!srOn || state.mode !== 'recording') return;
+            try { srRec.start(); srStarts++; } catch (e) {}
+          }, 150);
+          return;
         }
         srOn = false;
       };
       srOn = true;
       srRec.start();
+      srStarts++;
       /* நாலு வினாடி ஆகியும் எதுவும் கேட்கலனா recording-லயே சொல்லு */
       setTimeout(function () {
         if (srOn && state.mode === 'recording' && !srGotAny) {
@@ -754,14 +765,15 @@ body{padding-top:26px}
   }
 
   /* preview-ல mic சுதந்திரமா இருக்கும் - குறிப்பை குரலில் சொல்லி நிரப்ப ஒரு தனி pass (🎤 button) */
-  function startCapPass() {
+  function startCapPass(auto) {
     var btn = $('capMic');
-    if (srPass) { try { srPass.stop(); } catch (e) {} srPass = null; }
+    if (srPass) { try { srPass.stop(); } catch (e) {} return; }   /* ஓடிக்கொண்டிருக்கும்போது தட்டினா நிறுத்தும் */
     if (!SR) {
       srDiag('இந்த browser-ல குரல் எழுத்து ஆதரவு இல்ல - Chrome-ல திறந்து பாருங்க அல்லது டைப் செய்யுங்க.', true);
       return;
     }
     srFinal = ''; srInterim = ''; srErr = ''; srGotAny = false;
+    srStarts = 0; srResults = 0; srEnds = 0;
     capDirty = false;
     var rec;
     try { rec = new SR(); } catch (e) { srDiag('குரல் அறிதலைத் திறக்க முடியல.', true); return; }
@@ -788,9 +800,11 @@ body{padding-top:26px}
     rec.onend = finish;
     srPass = rec;
     if (btn) btn.classList.add('on');
-    srDiag('சொல்லுங்க - கேட்கிறது…');
+    srDiag(auto
+      ? 'குறிப்பு வரல - அதே வரியை இப்போ ஒரு தடவை சொல்லுங்க (6 வினாடி). வேண்டாம்னா 🎤-ஐ தட்டுங்க.'
+      : 'சொல்லுங்க - கேட்கிறது…');
     try { rec.start(); } catch (e) { srErr = 'start-failed'; finish(); }
-    setTimeout(function () { if (srPass === rec) { try { rec.stop(); } catch (e) {} } }, 12000);
+    setTimeout(function () { if (srPass === rec) { try { rec.stop(); } catch (e) {} } }, auto ? 6000 : 12000);
   }
 
   /* சோதனைக்கு மட்டும்: குரல் அறிதல் இல்லாத இடத்துல இருந்து பாதையை சோதிக்க */
@@ -803,6 +817,7 @@ body{padding-top:26px}
     return { caption: srCaption(), cap: c ? c.value : '', auto: c ? c.classList.contains('autocap') : false,
              diag: d ? (d.hidden ? '' : d.textContent) : '' };
   };
+  window.__ksCapPass = function (auto) { startCapPass(!!auto); return true; };
   window.__ksSRDiag = function () {
     var c = $('fCap');
     return { sr: !!SR, err: srErr, got: srGotAny, final: srFinal, interim: srInterim,
@@ -1055,6 +1070,12 @@ body{padding-top:26px}
     if (cm) cm.onclick = startCapPass;
     prefillCaption(false);
     capStatus();
+    /* recording-ல குறிப்பு வரலனா, mic சுதந்திரமா இருக்கற இங்கே ஒரு தடவை தானா கேட்கும் (file upload-க்கு வேண்டாம்) */
+    if (!state.upload && !capDirty && !srCaption() && SR) {
+      setTimeout(function () {
+        if (state.mode === 'preview' && !capDirty && !srCaption() && !srPass) startCapPass(true);
+      }, 900);
+    }
     $('againBtn').onclick = function () {
       try { audio.pause(); } catch (e) {}
       releaseMic();                     // மீண்டும் பதிவு - mic முழுசா விடணும்
